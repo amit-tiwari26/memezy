@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="glass" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0b1026">
+<meta name="description" content="MEMEZY — free, open-source meme app. Trending memes, 350+ templates, sound memes, stickers. Create and send to WhatsApp, Instagram, Snapchat and Facebook.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MEMEZY">
+<title>MEMEZY — memes, sounds & stickers</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Nunito:wght@500;700;800;900&family=Permanent+Marker&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="bg" aria-hidden="true">
+    <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><i class="orb o4"></i>
+    <div id="deco"></div>
+    <div class="grain"></div>
+  </div>
+
+  <header id="topbar" class="glass spec">
+    <button id="logo" class="logo" title="Home">
+      <span class="logo-mark">😂</span><span class="logo-word">MEME<b>ZY</b></span>
+    </button>
+    <label class="search">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Search memes…" autocomplete="off" spellcheck="false">
+    </label>
+    <div id="createToggle" class="create-wrap"></div>
+    <button id="themeBtn" class="icon-btn" title="Theme">🎨</button>
+    <button id="savedBtn" class="icon-btn hide-sm" title="Saved">💾</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+  </header>
+
+  <div id="shell">
+    <nav id="sideNav" class="glass spec" aria-label="Main"></nav>
+    <main id="view" tabindex="-1"></main>
+  </div>
+
+  <nav id="tabbar" class="glass spec" aria-label="Tabs"></nav>
+
+  <div id="layer"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <noscript><p style="padding:2rem;color:#fff">MEMEZY needs JavaScript to run.</p></noscript>
+
+  <script src="js/core.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/sources.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/share.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
