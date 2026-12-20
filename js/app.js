@@ -171,7 +171,8 @@
       state.feed = v; state.chip = 'all'; M.store.set('lastFeed', v); load(true);
     }, 'feed-tabs');
     const refreshBtn = h('button.icon-btn', { title: 'Fresh memes', onclick: () => { feeds.delete(fkey()); load(true); } }, M.svg('refresh'));
-    view.append(header('MEMEZY', 'Desi memes ka adda — har minute fresh 🔥', refreshBtn), feedTabs, chipsWrap, status, grid, sentinel);
+    const getApp = !M.isApp && h('a.btn.primary.sm.get-app', { href: M.LINKS.apk, rel: 'noopener', title: 'Download Android APK' }, '🤖 Get App');
+    view.append(header('MEMEZY', 'Desi memes ka adda — har minute fresh 🔥', getApp, refreshBtn), feedTabs, chipsWrap, status, grid, sentinel);
     const fkey = () => state.feed + ':' + state.chip;
     const feed = () => { if (!feeds.has(fkey())) feeds.set(fkey(), new M.Feed(state.feed, state.chip)); return feeds.get(fkey()); };
     const list = () => feed().items;
@@ -418,6 +419,12 @@
   };
 
   /* ----- Settings ----- */
+  M.LINKS = {
+    apk: 'https://github.com/amit-tiwari26/memezy/releases/latest/download/MEMEZY.apk',
+    releases: 'https://github.com/amit-tiwari26/memezy/releases/latest',
+    repo: 'https://github.com/amit-tiwari26/memezy',
+    site: 'https://amit-tiwari26.github.io/memezy/',
+  };
   let installEvt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $$('.install-btn').forEach((b) => (b.hidden = false)); });
   VIEWS.settings = (view) => {
@@ -449,9 +456,14 @@
         M.toggle(s.clickSfx, (v) => set('clickSfx', v), { label: 'Click sounds' }),
         M.toggle(s.watermark, (v) => set('watermark', v), { label: 'MEMEZY watermark', hint: 'Small tag on memes you create' }),
         M.toggle(s.adultOk, async (v) => { if (v && !(await M.ageGate())) { renderView(); return; } set('adultOk', v); }, { label: 'Show 18+ sections', hint: 'Adult humour & gaalis. Never nudity.' })),
-      section('📲 Install',
-        h('p.muted', isIOS ? 'On iPhone: tap the Share button in Safari → “Add to Home Screen”.' : 'Install MEMEZY like a normal app — works offline for your saved memes.'),
-        h('button.btn.primary.install-btn', { hidden: !installEvt, onclick: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $$('.install-btn').forEach((b) => (b.hidden = true)); } }, '⬇️ Install MEMEZY')),
+      M.isApp ? section('📲 App', h('p.muted', 'Aap MEMEZY Android app use kar rahe ho. Naya version: '), h('a.btn', { href: M.LINKS.releases, target: '_blank', rel: 'noopener' }, '🆕 Check for update'))
+      : section('📲 Download the app',
+        h('p.muted', 'Android pe APK download karo, ya browser se seedha install karo (Windows, Mac, Android, iPhone).'),
+        h('div.row.wrap',
+          h('a.btn.primary', { href: M.LINKS.apk, rel: 'noopener' }, '🤖 Download Android APK'),
+          h('button.btn.install-btn', { hidden: !installEvt, onclick: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $$('.install-btn').forEach((b) => (b.hidden = true)); } }, '💻 Install on this device'),
+          h('a.btn', { href: M.LINKS.repo, target: '_blank', rel: 'noopener' }, '⭐ GitHub')),
+        h('p.muted', isIOS ? 'iPhone: Safari mein Share → “Add to Home Screen”.' : 'APK install karte waqt phone “Unknown apps” allow karne ko bolega — Chrome/Files ko allow kar dena.')),
       section('🧹 Data',
         h('div.row.wrap',
           h('button.btn', { onclick: async () => { localStorage.removeItem('memezy:tpl'); M.templates.loaded = false; await M.loadTemplates(true); M.toast('Templates refreshed', '🧩'); } }, M.svg('refresh'), 'Refresh templates'),
@@ -504,7 +516,8 @@
     M.loadUserSounds().catch(() => {});
     M.fontsReady();
     if (!M.store.get('welcomed')) { M.store.set('welcomed', 1); setTimeout(() => M.toast('Welcome to MEMEZY! Switch on Create to make your own', '🤩', 3600), 800); }
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (M.isApp) document.documentElement.classList.add('is-app');
+    else if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
     document.documentElement.classList.add('ready');
   }
   // apply a pending sound once the editor is open

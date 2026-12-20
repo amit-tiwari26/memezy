@@ -261,13 +261,35 @@
   };
 
   /* ---------- low-level share / save ---------- */
+  /* Android app (APK) bridge: native gallery save + direct send to WhatsApp/Insta/etc. */
+  const appBridge = () => {
+    const C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+    return (C.Plugins && C.Plugins.Memezy) || (C.registerPlugin && (C.Plugins.Memezy = C.registerPlugin('Memezy'))) || null;
+  };
+  M.isApp = !!appBridge();
+  const toB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  const PKG = { whatsapp: 'com.whatsapp', instagram: 'com.instagram.android', snapchat: 'com.snapchat.android', facebook: 'com.facebook.katana', telegram: 'org.telegram.messenger', x: 'com.twitter.android' };
+  M.appShare = async (blob, name, text, app) => {
+    const B = appBridge(); if (!B) return false;
+    await B.share({ data: await toB64(blob), name, mime: blob.type || 'application/octet-stream', text: text || '', pkg: (app && PKG[app]) || '' });
+    return true;
+  };
+
   M.canShareFiles = (file) => { try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch { return false; } };
   M.download = (blob, name) => {
+    const B = appBridge();
+    if (B) {
+      return toB64(blob).then((data) => B.save({ data, name, mime: blob.type || 'application/octet-stream' }))
+        .then(() => M.toast('Gallery mein save ho gaya (MEMEZY folder)', '📥'))
+        .catch((e) => M.toast('Save nahi hua: ' + (e.message || e), '😵'));
+    }
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   M.nativeShare = async (blob, name, text) => {
+    if (appBridge()) return M.appShare(blob, name, text);
     const file = new File([blob], name, { type: blob.type });
     if (!M.canShareFiles(file)) return false;
     try { await navigator.share({ files: [file], text: text || undefined }); return true; }
@@ -292,6 +314,7 @@
     };
     const send = (app) => run(async () => {
       const b = await getBlob(), n = await fname();
+      if (M.isApp) { await M.appShare(b, n, opts.link, app); return; }
       const isMobile = matchMedia('(pointer: coarse)').matches;
       if (isMobile || ['instagram', 'snapchat'].includes(app)) {
         if (await M.nativeShare(b, n, opts.link)) return;
