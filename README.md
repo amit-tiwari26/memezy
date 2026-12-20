@@ -4,6 +4,18 @@
 
 Works in any browser and installs like an app on Android, iPhone, Windows and Mac (PWA). No sign-up, no ads, no tracking.
 
+## ⬇️ Download
+
+| Device | How |
+|---|---|
+| 🤖 **Android** | [**Download MEMEZY.apk**](https://github.com/amit-tiwari26/memezy/releases/latest/download/MEMEZY.apk) → open it → allow “Install unknown apps” for Chrome/Files → Install |
+| 💻 **Windows / Mac** | Open [the web app](https://amit-tiwari26.github.io/memezy/) in Chrome or Edge → click the install icon in the address bar |
+| 🍎 **iPhone / iPad** | Open [the web app](https://amit-tiwari26.github.io/memezy/) in Safari → Share → “Add to Home Screen” |
+| 🌐 **Any browser** | Just use it: https://amit-tiwari26.github.io/memezy/ |
+
+All versions: [Releases](https://github.com/amit-tiwari26/memezy/releases).
+The Android app sends memes straight to WhatsApp, Instagram, Snapchat, Facebook and Telegram, and saves them to your gallery (Pictures/MEMEZY).
+
 ## Features
 
 **Memes feed**
