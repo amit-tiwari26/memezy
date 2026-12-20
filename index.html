@@ -18,6 +18,54 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <!-- opening animation: memes rain down, a big emoji pops up, MEMEZY writes itself, then the app opens -->
+  <div id="splash" aria-hidden="true">
+    <div class="sp-rain"></div>
+    <div class="sp-center">
+      <div class="sp-glow"></div>
+      <div class="sp-emoji">😂</div>
+      <div class="sp-word"><i>M</i><i>E</i><i>M</i><i>E</i><b>Z</b><b>Y</b></div>
+      <div class="sp-tag">Desi memes · served fresh</div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var s = document.getElementById('splash'); if (!s) return;
+    try {
+      var th = JSON.parse(localStorage.getItem('memezy:settings') || '{}').theme;
+      var bgs = { glass: ['#0b1026','#5b2bd1'], dark: ['#050507','#2b2940'], light: ['#eef2ff','#fbcfe8'], orange: ['#2a0f00','#ff6a00'], halloween: ['#0a0612','#5b0fa8'], anime: ['#1b1035','#ff6fb5'], meme: ['#fff200','#ff3cac'], matrix: ['#000000','#00a32a'], ocean: ['#001219','#0a9396'], desi: ['#1a0500','#ff9933'] };
+      if (th && bgs[th]) { s.style.setProperty('--sp-bg', bgs[th][0]); s.style.setProperty('--sp-hi', bgs[th][1]); }
+      if (th === 'light' || th === 'meme') s.classList.add('sp-light');
+    } catch (e) {}
+    var rain = s.querySelector('.sp-rain');
+    var bits = ['😂','🤣','💀','🗿','🔥','😭','🤡','😎','🥲','🙏','Moye moye','Ae Halo!','Kitne aadmi the?','Bhai kya kar raha hai','Rasode mein kaun tha?','😱','🫠','💯','Utha le re baba','🤌'];
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var n = reduce ? 0 : (innerWidth < 600 ? 16 : 24);
+    for (var i = 0; i < n; i++) {
+      var t = bits[i % bits.length], el = document.createElement('span');
+      var card = t.length > 3;
+      el.className = card ? 'sp-bit sp-card' : 'sp-bit';
+      el.textContent = t;
+      el.style.left = (4 + Math.random() * 88) + '%';
+      el.style.setProperty('--d', (Math.random() * 0.9).toFixed(2) + 's');
+      el.style.setProperty('--r', (Math.random() * 70 - 35).toFixed(0) + 'deg');
+      el.style.setProperty('--s', (card ? 0.8 + Math.random() * 0.35 : 0.9 + Math.random() * 0.9).toFixed(2));
+      el.style.setProperty('--dur', (1.1 + Math.random() * 0.7).toFixed(2) + 's');
+      rain.appendChild(el);
+    }
+    var done = false;
+    function end() {
+      if (done) return; done = true;
+      s.classList.add('sp-out');
+      document.documentElement.classList.add('splash-done');
+      setTimeout(function () { s.remove(); }, 650);
+    }
+    window.__splashEnd = end;
+    s.addEventListener('pointerdown', end);
+    setTimeout(end, reduce ? 900 : 2900);
+  })();
+  </script>
+
   <div id="bg" aria-hidden="true">
     <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><i class="orb o4"></i>
     <div id="deco"></div>
@@ -28,15 +76,18 @@
     <button id="logo" class="logo" title="Home">
       <span class="logo-mark">😂</span><span class="logo-word">MEME<b>ZY</b></span>
     </button>
-    <label class="search">
-      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="search" type="search" placeholder="Search memes…" autocomplete="off" spellcheck="false">
-    </label>
+    <div class="search" id="searchBox">
+      <span class="s-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <input id="search" type="search" placeholder="Search memes…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search">
+      <button id="searchClear" class="s-clear" type="button" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <kbd class="s-kbd" aria-hidden="true">/</kbd>
+    </div>
     <div id="createToggle" class="create-wrap"></div>
-    <button id="themeBtn" class="icon-btn" title="Theme">🎨</button>
-    <button id="savedBtn" class="icon-btn hide-sm" title="Saved">💾</button>
-    <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+    <button id="themeBtn" class="icon-btn" title="Theme" aria-label="Theme">🎨</button>
+    <button id="savedBtn" class="icon-btn" title="Saved" aria-label="Saved">💾</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
   </header>
+  <div id="searchPanel" class="glass spec" hidden></div>
 
   <div id="shell">
     <nav id="sideNav" class="glass spec" aria-label="Main"></nav>

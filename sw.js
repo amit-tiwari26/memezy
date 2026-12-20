@@ -1,5 +1,5 @@
 /* MEMEZY service worker — app shell offline, images cached as you browse */
-const VERSION = 'memezy-v3';
+const VERSION = 'memezy-v4';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/core.js', './js/ui.js', './js/sources.js', './js/sounds.js', './js/share.js', './js/editor.js', './js/app.js',
