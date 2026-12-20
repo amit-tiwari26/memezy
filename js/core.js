@@ -134,7 +134,7 @@
   const DEFAULTS = {
     theme: 'glass', accent: '', iconStyle: 'emoji', blur: 26, tint: -1, radius: 22,
     layout: 'auto', cards: 'masonry', bg: 'aurora', font: 'rounded', motion: true, haptics: true,
-    clickSfx: false, adultOk: false, watermark: true, autoplayPreview: true, region: 'all',
+    clickSfx: false, tapFx: true, adultOk: false, watermark: true, autoplayPreview: true, region: 'all',
   };
   M.settings = Object.assign({}, DEFAULTS, M.store.get('settings', {}));
   M.saveSettings = () => { M.store.set('settings', M.settings); M.applyTheme(); M.emit('settings'); };

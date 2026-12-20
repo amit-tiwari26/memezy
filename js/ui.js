@@ -92,7 +92,8 @@
     };
     const set = (v) => { btns.forEach((b) => b.classList.toggle('active', b.dataset.v === String(v))); el.classList.remove('morph'); void el.offsetWidth; el.classList.add('morph'); requestAnimationFrame(place); };
     set(value);
-    new ResizeObserver(place).observe(el);
+    const ro = new ResizeObserver(() => requestAnimationFrame(place)); ro.observe(el); btns.forEach((b) => ro.observe(b));
+    document.fonts && document.fonts.ready.then(place);
     el.set = set;
     return el;
   };
@@ -152,15 +153,52 @@
     });
   }, { passive: true });
 
-  /* ripple on press for any .btn / .icon-btn / .card */
+  /* ---------- liquid tap: a water drop splashes wherever you tap ---------- */
+  const TAP = 'button, a, label.btn, .card-media, .tpl, .sticker, .theme-card, .sound-play, .emo, .style-card, .sp-item, .choice, .share-app';
+  let fx;
+  const layer = () => fx || (fx = document.body.appendChild(h('div#fx', { 'aria-hidden': 'true' })));
+  const anim = (el, frames, opts) => (el.animate ? el.animate(frames, opts) : null);
+  function splash(x, y) {
+    const box = h('div.fx-splash', { style: { left: x + 'px', top: y + 'px' } });
+    const core = h('i.fx-core'), ring = h('i.fx-ring'), ring2 = h('i.fx-ring.r2');
+    box.append(core, ring, ring2);
+    const n = 9, drops = [];
+    for (let i = 0; i < n; i++) { const d = h('i.fx-drop'); drops.push(d); box.append(d); }
+    layer().append(box);
+    anim(core, [{ transform: 'scale(.2)', opacity: .95 }, { transform: 'scale(1.15)', opacity: .7, offset: .45 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+    anim(ring, [{ transform: 'scale(.15)', opacity: 1 }, { transform: 'scale(.72)', opacity: .85, offset: .45 }, { transform: 'scale(1)', opacity: 0 }], { duration: 640, easing: 'cubic-bezier(.15,.75,.3,1)', fill: 'forwards' });
+    anim(ring2, [{ transform: 'scale(.1)', opacity: .8 }, { transform: 'scale(.7)', opacity: 0 }], { duration: 520, delay: 90, easing: 'cubic-bezier(.15,.75,.3,1)', fill: 'both' });
+    drops.forEach((d, i) => {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6 - 0.3 - Math.PI / 2;
+      const dist = 34 + Math.random() * 30, dx = Math.cos(a) * dist, dy = Math.sin(a) * dist;
+      const s = 0.55 + Math.random() * 0.6;
+      anim(d, [
+        { transform: `translate(0,0) scale(${s})`, opacity: 1 },
+        { transform: `translate(${dx * 0.75}px,${dy * 0.75 - 8}px) scale(${s})`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${dx}px,${dy + 14}px) scale(${s * 0.3})`, opacity: 0 },
+      ], { duration: 600 + Math.random() * 160, easing: 'cubic-bezier(.2,.7,.35,1)', fill: 'forwards' });
+    });
+    setTimeout(() => box.remove(), 820);
+  }
+  function squish(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 260 || r.height > 260) return;
+    anim(el, [{ scale: '1' }, { scale: '.93', offset: .3 }, { scale: '1.035', offset: .65 }, { scale: '1' }], { duration: 420, easing: 'ease-out' });
+  }
   document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('.btn, .icon-btn, .nav-item, .tab-item, .chip');
-    if (!b || M.settings.motion === false) return;
-    const r = b.getBoundingClientRect();
-    const rip = h('span.ripple');
-    rip.style.left = e.clientX - r.left + 'px';
-    rip.style.top = e.clientY - r.top + 'px';
-    b.append(rip);
-    setTimeout(() => rip.remove(), 600);
+    if (e.button > 0) return;
+    const t = e.target.closest && e.target.closest(TAP);
+    if (!t || t.disabled || t.closest('.ed-stage')) return;
+    const s = M.settings;
+    if (s.motion === false) return;
+    if (s.tapFx === false) {
+      if (!t.matches('.btn, .icon-btn, .nav-item, .tab-item, .chip')) return;
+      const r = t.getBoundingClientRect(), rip = h('span.ripple');
+      rip.style.left = e.clientX - r.left + 'px'; rip.style.top = e.clientY - r.top + 'px';
+      t.append(rip); setTimeout(() => rip.remove(), 600);
+      return;
+    }
+    splash(e.clientX, e.clientY);
+    squish(t);
   }, { passive: true });
 })();

@@ -165,6 +165,23 @@
     const webp = await M.canvasBlob(cv, 'image/webp', 0.9);
     return webp && webp.type === 'image/webp' ? webp : M.canvasBlob(cv, 'image/png');
   };
+  /* WhatsApp sticker: exactly 512x512 transparent WebP, at most 100 KB.
+     WhatsApp sends a shared 512x512 WebP as a real sticker (no white box), a PNG as a flat photo. */
+  M.stickerWebp = async (src) => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 512;
+    const c = cv.getContext('2d');
+    const img = src instanceof HTMLCanvasElement ? src : await blobToImage(src);
+    const w = img.width, hh = img.height, k = Math.min(496 / w, 496 / hh);
+    c.drawImage(img, (512 - w * k) / 2, (512 - hh * k) / 2, w * k, hh * k);
+    for (const q of [0.92, 0.85, 0.75, 0.65, 0.5, 0.4, 0.3, 0.2]) {
+      const b = await M.canvasBlob(cv, 'image/webp', q);
+      if (!b || b.type !== 'image/webp') throw new Error('This phone cannot make WebP stickers');
+      if (b.size <= 100 * 1024) return b;
+    }
+    throw new Error('Sticker too detailed for WhatsApp (100 KB limit)');
+  };
+  M.waStickerData = async (src) => toB64(await M.stickerWebp(src));
   M.toPng = async (blob) => {
     if (blob.type === 'image/png') return blob;
     const img = await blobToImage(blob);
@@ -268,12 +285,37 @@
     return (C.Plugins && C.Plugins.Memezy) || (C.registerPlugin && (C.Plugins.Memezy = C.registerPlugin('Memezy'))) || null;
   };
   M.isApp = !!appBridge();
+  M.native = appBridge;
   const toB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
   const PKG = { whatsapp: 'com.whatsapp', instagram: 'com.instagram.android', snapchat: 'com.snapchat.android', facebook: 'com.facebook.katana', telegram: 'org.telegram.messenger', x: 'com.twitter.android' };
   M.appShare = async (blob, name, text, app) => {
     const B = appBridge(); if (!B) return false;
     await B.share({ data: await toB64(blob), name, mime: blob.type || 'application/octet-stream', text: text || '', pkg: (app && PKG[app]) || '' });
     return true;
+  };
+
+  /* ---------- WhatsApp sticker packs (Android app only) ---------- */
+  M.MY_PACK = { id: 'memezy_my', name: 'MEMEZY — My Stickers' };
+  M.addToMyPack = async (src, emoji) => {
+    const B = appBridge(); if (!B) throw new Error('WhatsApp packs work in the Android app');
+    const data = await M.waStickerData(src);
+    const r = await B.packAppend({ id: M.MY_PACK.id, name: M.MY_PACK.name, data, emoji: emoji || '😂' });
+    M.emit('mypack', r.count);
+    M.toast(r.count < 3 ? `My Pack mein ${r.count}/3 — ${3 - r.count} aur daalo, phir WhatsApp mein add karo` : `My Pack: ${r.count} stickers. Stickers tab se WhatsApp mein add karo`, '🏷️', 3200);
+    return r.count;
+  };
+  M.packToWhatsApp = async (id) => {
+    const B = appBridge(); if (!B) throw new Error('Android app needed');
+    const r = await B.addToWhatsApp({ id });
+    M.toast(r.added ? 'WhatsApp mein pack add ho gaya! 🎉' : 'Pack add nahi hua (cancel kiya?)', r.added ? '✅' : '🤔', 3000);
+    return r.added;
+  };
+  // items: [{ canvas, emoji }]
+  M.savePack = async (id, name, items, onProgress) => {
+    const B = appBridge(); if (!B) throw new Error('Android app needed');
+    const stickers = [];
+    for (let i = 0; i < items.length; i++) { stickers.push({ data: await M.waStickerData(items[i].canvas), emoji: items[i].emoji || '😂' }); onProgress && onProgress((i + 1) / items.length); }
+    return B.savePack({ id, name, stickers });
   };
 
   M.canShareFiles = (file) => { try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch { return false; } };
@@ -313,7 +355,11 @@
       finally { busy.done(); }
     };
     const send = (app) => run(async () => {
-      const b = await getBlob(), n = await fname();
+      let b = await getBlob(), n = await fname();
+      // stickers → transparent 512px WebP so WhatsApp/Telegram show them as stickers, not on a white photo
+      if (opts.sticker && ['whatsapp', 'telegram'].includes(app)) {
+        try { b = await M.stickerWebp(b); n = n.replace(/\.\w+$/, '.webp'); } catch (e) { console.warn(e); }
+      }
       if (M.isApp) { await M.appShare(b, n, opts.link, app); return; }
       const isMobile = matchMedia('(pointer: coarse)').matches;
       if (isMobile || ['instagram', 'snapchat'].includes(app)) {
@@ -338,10 +384,11 @@
     const grid = h('div.share-apps',
       apps.map(([id, label, em, col]) => h('button.share-app', { style: { '--c': col }, onclick: send(id) }, h('span.sa-ic', em), h('span', label))));
     const actions = h('div.share-actions',
-      h('button.btn.primary.wide', { onclick: run(async () => { const b = await getBlob(), n = await fname(); if (!(await M.nativeShare(b, n, opts.link))) { M.download(b, n); M.toast('Your device has no share menu — saved instead', '📥'); } }) }, M.svg('share'), 'Share… (all apps)'),
+      h('button.btn.primary.wide', { onclick: run(async () => { let b = await getBlob(), n = await fname(); if (opts.sticker) { try { b = await M.stickerWebp(b); n = n.replace(/\.\w+$/, '.webp'); } catch {} } if (!(await M.nativeShare(b, n, opts.link))) { M.download(b, n); M.toast('Your device has no share menu — saved instead', '📥'); } }) }, M.svg('share'), 'Share… (all apps)'),
       h('div.row.wrap',
         h('button.btn', { onclick: run(async () => { const b = await getBlob(); M.download(b, await fname()); M.toast('Downloaded', '📥'); }) }, M.svg('download'), 'Download'),
-        opts.kind === 'image' && h('button.btn', { onclick: run(async () => { const b = await M.toSticker(await getBlob()); M.download(b, `memezy-${M.slug(opts.title)}-sticker.${b.type === 'image/webp' ? 'webp' : 'png'}`); M.toast('Sticker saved (512×512)', '🏷️'); }) }, '🏷️ Sticker'),
+        opts.kind === 'image' && M.isApp && h('button.btn', { onclick: run(async () => { await M.addToMyPack(await getBlob(), opts.emoji); }) }, '➕ My WhatsApp pack'),
+        opts.kind === 'image' && !M.isApp && h('button.btn', { onclick: run(async () => { const b = await M.toSticker(await getBlob()); M.download(b, `memezy-${M.slug(opts.title)}-sticker.${b.type === 'image/webp' ? 'webp' : 'png'}`); M.toast('Sticker saved (512×512)', '🏷️'); }) }, '🏷️ Sticker'),
         opts.kind === 'image' && navigator.clipboard && window.ClipboardItem && h('button.btn', { onclick: run(async () => { await M.copyImage(await getBlob()); M.toast('Image copied — paste it anywhere', '📋'); }) }, M.svg('copy'), 'Copy image'),
         opts.link && h('button.btn', { onclick: async () => { await navigator.clipboard.writeText(opts.link); M.toast('Link copied', '🔗'); } }, M.svg('link'), 'Copy link'),
         opts.onRemix && h('button.btn', { onclick: () => { M.closeAll(); opts.onRemix(); } }, M.svg('edit'), 'Remix'),

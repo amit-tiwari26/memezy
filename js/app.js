@@ -14,6 +14,7 @@
   };
   const BOTTOM = ['home', 'templates', 'create', 'sounds', 'stickers'];
   const state = { route: 'home', feed: M.store.get('lastFeed', 'trending'), chip: 'all', lastBrowse: 'home', q: '' };
+  M.exitCreate = () => M.go(state.lastBrowse || 'home');
   const feeds = new Map();
   let viewCleanup = null;
 
@@ -66,7 +67,7 @@
     view.textContent = '';
     window.scrollTo(0, 0);
     state.q = '';
-    $('#search').value = '';
+    $('#search').value = ''; $('#searchClear').hidden = true;
     $('#search').placeholder = { home: 'Search memes…', templates: 'Search 350+ templates…', sounds: 'Search sounds…', stickers: 'Search stickers…', saved: 'Search saved…' }[state.route] || 'Search…';
     const fn = VIEWS[state.route];
     viewCleanup = fn(view) || null;
@@ -74,7 +75,14 @@
   const onSearch = M.debounce(() => M.emit('search', state.q), 160);
 
   /* ---------- reusable bits ---------- */
-  const header = (title, sub, ...right) => h('header.view-head', h('div', h('h1', title), sub && h('p.sub', sub)), h('div.vh-right', ...right));
+  const HEAD_ICON = { templates: '🧩', sounds: '🔊', stickers: '😂', saved: '💾', settings: '⚙️' };
+  const header = (title, sub, ...right) => {
+    right = right.filter(Boolean);
+    return h('header.view-head.glass.spec',
+      h('div.vh-icon', HEAD_ICON[state.route] || '✨'),
+      h('div.vh-text', h('h1', title), sub && h('p.sub', sub)),
+      right.length ? h('div.vh-right', ...right) : null);
+  };
   const empty = (emoji, title, text, action) => h('div.empty', h('div.big-emoji.float', emoji), h('h3', title), text && h('p', text), action);
   const favBtn = (item) => {
     const b = h('button.icon-btn.sm.fav' + (M.isFav(item.id) ? '.on' : ''), { title: 'Save', onclick: (e) => { e.stopPropagation(); const on = M.toggleFav(item); b.classList.toggle('on', on); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); M.buzz(); M.toast(on ? 'Saved to favourites' : 'Removed', on ? '❤️' : '💔', 1400); } }, M.svg('heart'));
@@ -168,21 +176,49 @@
     const status = h('div.feed-status');
     const feedTabs = M.segmented(Object.entries(M.FEEDS).map(([k, f]) => ({ value: k, label: f.label, emoji: f.emoji, lock: f.adult && !M.settings.adultOk })), state.feed, async (v) => {
       if (M.FEEDS[v].adult && !(await M.ageGate())) { feedTabs.set(state.feed); return; }
-      state.feed = v; state.chip = 'all'; M.store.set('lastFeed', v); load(true);
+      state.feed = v; state.chip = 'all'; M.store.set('lastFeed', v); swap();
     }, 'feed-tabs');
-    const refreshBtn = h('button.icon-btn', { title: 'Fresh memes', onclick: () => { feeds.delete(fkey()); load(true); } }, M.svg('refresh'));
-    const getApp = !M.isApp && h('a.btn.primary.sm.get-app', { href: M.LINKS.apk, rel: 'noopener', title: 'Download Android APK' }, '🤖 Get App');
-    view.append(header('MEMEZY', 'Desi memes ka adda — har minute fresh 🔥', getApp, refreshBtn), feedTabs, chipsWrap, status, grid, sentinel);
+    const refreshBtn = h('button.icon-btn', { title: 'Fresh memes', 'aria-label': 'Load fresh memes', onclick: () => { feeds.delete(fkey()); swap(); } }, M.svg('refresh'));
+    const getApp = !M.isApp && h('a.btn.primary.get-app', { href: M.LINKS.apk, rel: 'noopener', title: 'Download Android APK' }, '🤖 Get the app');
+    const hero = h('section.hero.glass.spec',
+      h('div.hero-art', { 'aria-hidden': 'true' }, h('span.ha1', '😂'), h('span.ha2', '🗿'), h('span.ha3', '🔥')),
+      h('div.hero-text',
+        h('span.live-pill', h('i.live-dot'), 'Live', h('span.lp-more', ' · refreshed every minute')),
+        h('h1.hero-title', 'Fresh ', h('span.grad', 'desi memes'), h('br'), 'served every minute.'),
+        h('p.hero-sub', 'Bollywood, cricket, TMKOC & everyday desi chaos. Remix it, sticker it, send it.')),
+      h('div.hero-actions', getApp, h('button.btn', { onclick: () => M.go('create') }, '🎨 Make a meme'), refreshBtn));
+    view.append(hero, feedTabs, chipsWrap, status, grid, sentinel);
     const fkey = () => state.feed + ':' + state.chip;
     const feed = () => { if (!feeds.has(fkey())) feeds.set(fkey(), new M.Feed(state.feed, state.chip)); return feeds.get(fkey()); };
     const list = () => feed().items;
-    const append = (items) => { const frag = document.createDocumentFragment(); items.forEach((it) => frag.append(memeCard(it, list))); grid.append(frag); applySearch(); };
+    // add cards a few per frame so switching tabs never stutters
+    let appendJob = 0;
+    const append = (items) => {
+      const job = appendJob;
+      let i = 0;
+      const step = () => {
+        if (job !== appendJob) return;
+        const frag = document.createDocumentFragment();
+        const n = i === 0 ? 8 : 6;
+        for (const it of items.slice(i, i + n)) { const c = memeCard(it, list); c.style.transitionDelay = Math.min(i++ % 8, 7) * 35 + 'ms'; frag.append(c); }
+        grid.append(frag); applySearch();
+        if (i < items.length) requestAnimationFrame(step);
+      };
+      step();
+    };
+    // crossfade the grid while the tab pill glides, then load the new feed
+    let swapT = 0;
+    const swap = () => {
+      clearTimeout(swapT); appendJob++;
+      grid.classList.add('swap'); chipsWrap.classList.add('swap');
+      swapT = setTimeout(() => { load(true); requestAnimationFrame(() => { grid.classList.remove('swap'); chipsWrap.classList.remove('swap'); }); }, 170);
+    };
     const load = async (reset) => {
       const f = M.FEEDS[state.feed];
       chipsWrap.textContent = '';
-      if (f.chips) chipsWrap.append(M.chips(Object.entries(f.chips).map(([k, c]) => ({ value: k, label: c.label, emoji: c.emoji })), state.chip, (v) => { state.chip = v; load(true); }));
+      if (f.chips) chipsWrap.append(M.chips(Object.entries(f.chips).map(([k, c]) => ({ value: k, label: c.label, emoji: c.emoji })), state.chip, (v) => { state.chip = v; swap(); }));
       else chipsWrap.append(h('p.feed-note', f.adult ? '🌶️ Adult humour & strong language. No nudity — ever.' : '😈 Dark, dank and unhinged. Viewer discretion advised.'));
-      if (reset) { grid.textContent = ''; status.textContent = ''; }
+      if (reset) { appendJob++; grid.textContent = ''; status.textContent = ''; }
       const fd = feed();
       if (reset && fd.items.length) append(fd.items);
       if (fd.items.length < 12) await more();
@@ -206,14 +242,14 @@
     const off = M.on('search', applySearch);
     if (M.FEEDS[state.feed].adult && !M.settings.adultOk) state.feed = 'trending', feedTabs.set('trending');
     load(true);
-    return () => { io.disconnect(); off(); };
+    return () => { io.disconnect(); off(); appendJob++; clearTimeout(swapT); };
   };
 
   /* ----- Templates ----- */
   VIEWS.templates = (view) => {
     const grid = h('div.grid.tpl-grid');
     let sort = 'desi';
-    view.append(header('Templates', 'Template chuno, text daalo, bhej do', M.segmented([{ value: 'desi', label: '🇮🇳 Desi' }, { value: 'popular', label: '🔥 Classic' }, { value: 'az', label: 'A–Z' }], sort, (v) => { sort = v; fill(); }, 'mini')), grid);
+    view.append(header('Templates', 'Pick a template, add your text, send it.', M.segmented([{ value: 'desi', label: '🇮🇳 Desi' }, { value: 'popular', label: '🔥 Classic' }, { value: 'az', label: 'A–Z' }], sort, (v) => { sort = v; fill(); }, 'mini')), grid);
     grid.append(h('div.spinner.center'));
     const card = (t) => {
       const isB = t.builtin;
@@ -260,7 +296,7 @@
     const grid = h('div.grid.sound-grid');
     const mine = h('div.grid.sound-grid');
     const mineWrap = h('section', h('h2.section-title', '🎙️ Your sounds'), mine);
-    view.append(header('Sound memes', 'Tap to play · send as a video emoji · add to any meme',
+    view.append(header('Sound memes', 'Tap to play · add to any meme · send as a video',
       h('button.btn', { onclick: recordSheet }, M.svg('mic'), 'Record'),
       h('label.btn', h('input', { type: 'file', accept: 'audio/*', hidden: true, onchange: uploadSound }), M.svg('plus'), 'Upload')),
     mineWrap, h('h2.section-title', '🔥 Meme sound board'), grid);
@@ -344,8 +380,40 @@
       pack = v; M.store.set('stickerPack', v); fill();
     }, 'feed-tabs');
     const styles = M.chips([{ value: 'mix', label: 'Mix', emoji: '🎲' }, ...Object.entries(M.STICKER_STYLES).map(([k, l]) => ({ value: k, label: l }))], style, (v) => { style = v; M.store.set('stickerStyle', v); fill(); });
-    view.append(header('Stickers', 'Text + emoji stickers — send them anywhere'), packs, styles, grid);
+    const waBar = h('div.wa-bar.glass.spec');
+    view.append(header('Stickers', 'Transparent text + emoji stickers. Straight into WhatsApp.'), packs, styles, waBar, grid);
     const styleKeys = Object.keys(M.STICKER_STYLES);
+    const styleFor = (i) => (style === 'mix' ? styleKeys[i % styleKeys.length] : style);
+    const fillWa = async () => {
+      waBar.textContent = '';
+      if (!M.isApp) {
+        waBar.append(h('div.wa-text', h('b', '🟢 WhatsApp sticker packs'), h('span', 'Poora pack ek tap mein WhatsApp mein — Android app mein milega')),
+          h('a.btn.primary.sm', { href: M.LINKS.apk, rel: 'noopener' }, '🤖 Get App'));
+        return;
+      }
+      const P = M.STICKER_PACKS[pack], items = P.items, parts = Math.ceil(items.length / 30);
+      const addPart = (n) => async () => {
+        const slice = items.slice(n * 30, n * 30 + 30);
+        if (slice.length < 3) { M.toast('Is part mein 3 se kam stickers hain', '🤔'); return; }
+        const busy = M.busy('WhatsApp pack bana rahe hain…');
+        try {
+          const id = `memezy_${pack}_${n + 1}`, name = `MEMEZY ${P.label}${parts > 1 ? ' ' + (n + 1) : ''}`;
+          await M.savePack(id, name, slice.map((it, j) => ({ canvas: M.renderSticker(it, styleFor(n * 30 + j), 512, n * 30 + j), emoji: it.emoji })), busy.progress);
+          busy.done();
+          await M.packToWhatsApp(id);
+        } catch (e) { busy.done(); M.toast(e.message || 'Pack add nahi hua', '😵', 3500); }
+      };
+      waBar.append(h('div.wa-text', h('b', `🟢 ${P.label} pack → WhatsApp`), h('span', `${items.length} stickers${parts > 1 ? ` · ${parts} packs (WhatsApp max 30)` : ''}`)),
+        h('div.row.wrap', ...Array.from({ length: parts }, (_, n) => h('button.btn.primary.sm', { onclick: addPart(n) }, parts > 1 ? `➕ Part ${n + 1}` : '➕ Add to WhatsApp'))));
+      let count = 0;
+      try { count = (await M.native().packInfo({ id: M.MY_PACK.id })).count; } catch {}
+      waBar.append(h('div.wa-my',
+        h('div.wa-text', h('b', `🏷️ My Pack (${count}/30)`), h('span', count < 3 ? 'Kisi bhi meme ke Share → “➕ My WhatsApp pack” se jodo (min 3)' : 'Aapke apne stickers')),
+        h('div.row.wrap',
+          h('button.btn.sm', { disabled: count < 3, onclick: async () => { try { await M.packToWhatsApp(M.MY_PACK.id); } catch (e) { M.toast(e.message, '😵', 3500); } } }, '➕ Add My Pack'),
+          count > 0 && h('button.btn.sm.danger', { onclick: async () => { if (await M.confirm('My Pack ke saare stickers hata dein?', { ok: 'Clear', danger: true, emoji: '🧹' })) { await M.native().packClear({ id: M.MY_PACK.id }); fillWa(); } } }, 'Clear'))));
+    };
+    const offMy = M.on('mypack', fillWa);
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return;
       const t = e.target; io.unobserve(t);
@@ -356,7 +424,7 @@
     const fill = () => {
       grid.textContent = '';
       M.STICKER_PACKS[pack].items.forEach((it, i) => {
-        const st = style === 'mix' ? styleKeys[i % styleKeys.length] : style;
+        const st = styleFor(i);
         const item = { id: `st:${pack}:${i}:${st}`, kind: 'sticker', title: it.text, text: it.text, emoji: it.emoji, style: st, i };
         const c = h('article.sticker.glass.spec', { onclick: () => openSticker(item) }, h('div.st-media'), h('div.st-name', it.text));
         Object.assign(c, { _item: it, _style: st, _i: i });
@@ -364,16 +432,17 @@
         grid.append(c); io.observe(c);
       });
       applySearch();
+      fillWa();
     };
     const applySearch = () => { const q = M.norm(state.q); $$('.sticker', grid).forEach((c) => (c.style.display = !q || c.dataset.search.includes(q) ? '' : 'none')); };
     const off = M.on('search', applySearch);
     fill();
-    return () => { io.disconnect(); off(); };
+    return () => { io.disconnect(); off(); offMy(); };
   };
   function openSticker(item) {
     const cv = M.renderSticker(item, item.style, 512, item.i);
     M.shareSheet({
-      title: item.text, kind: 'image', heading: 'Send sticker',
+      title: item.text, kind: 'image', sticker: true, heading: 'Send sticker', emoji: item.emoji,
       getBlob: () => M.canvasBlob(cv, 'image/png'),
       preview: h('img.checker', { src: cv.toDataURL('image/png'), alt: '' }),
       onRemix: async () => { await M.editor.open({ sticker: cv, title: item.text }); M.go('create'); },
@@ -384,7 +453,7 @@
   VIEWS.saved = (view) => {
     let tab = 'mine';
     const body = h('div');
-    view.append(header('Saved', 'Your favourites and your own creations', M.segmented([{ value: 'mine', label: '🎨 My memes' }, { value: 'favs', label: '❤️ Favourites' }], tab, (v) => { tab = v; fill(); }, 'mini')), body);
+    view.append(header('Saved', 'Your favourites and your own creations.', M.segmented([{ value: 'mine', label: '🎨 My memes' }, { value: 'favs', label: '❤️ Favourites' }], tab, (v) => { tab = v; fill(); }, 'mini')), body);
     const fill = async () => {
       body.textContent = '';
       if (tab === 'favs') {
@@ -436,7 +505,7 @@
         h('span.tc-prev', { style: { background: `radial-gradient(circle at 30% 30%, ${t.bg[1]}, transparent 60%), radial-gradient(circle at 70% 70%, ${t.bg[2]}, transparent 60%), ${t.bg[0]}` } }, h('span.tc-glass', t.emoji)),
         h('span.tc-name', t.name))));
     const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    view.append(header('Settings', 'Make MEMEZY yours'),
+    view.append(header('Settings', 'Themes, glass, icons & effects. Make it yours.'),
       section('🎨 Theme', themeGrid),
       section('🌈 Colours & icons',
         h('div.setting.col', h('div.st-text', h('div', 'Accent colour')), M.swatches(M.ACCENTS, s.accent, (c) => set('accent', c))),
@@ -451,26 +520,27 @@
         h('div.setting.col', h('div.st-text', h('div', 'Font')), M.segmented([{ value: 'rounded', label: 'Rounded' }, { value: 'system', label: 'System' }, { value: 'comic', label: 'Comic' }, { value: 'mono', label: 'Mono' }], s.font, (v) => set('font', v))),
         h('button.btn', { onclick: () => { s.tint = -1; M.saveSettings(); M.go('settings'); renderView(); } }, 'Reset glass to theme default')),
       section('⚡ Behaviour',
+        M.toggle(s.tapFx !== false, (v) => set('tapFx', v), { label: '💧 Liquid tap splash', hint: 'Water-drop effect every time you tap' }),
         M.toggle(s.motion, (v) => set('motion', v), { label: 'Smooth animations', hint: 'Turn off on slow phones' }),
         M.toggle(s.haptics, (v) => set('haptics', v), { label: 'Haptic taps', hint: 'Vibration on phones' }),
         M.toggle(s.clickSfx, (v) => set('clickSfx', v), { label: 'Click sounds' }),
         M.toggle(s.watermark, (v) => set('watermark', v), { label: 'MEMEZY watermark', hint: 'Small tag on memes you create' }),
         M.toggle(s.adultOk, async (v) => { if (v && !(await M.ageGate())) { renderView(); return; } set('adultOk', v); }, { label: 'Show 18+ sections', hint: 'Adult humour & gaalis. Never nudity.' })),
-      M.isApp ? section('📲 App', h('p.muted', 'Aap MEMEZY Android app use kar rahe ho. Naya version: '), h('a.btn', { href: M.LINKS.releases, target: '_blank', rel: 'noopener' }, '🆕 Check for update'))
+      M.isApp ? section('📲 App', h('p.muted', 'You are using the MEMEZY Android app. Get the newest version here:'), h('a.btn', { href: M.LINKS.releases, target: '_blank', rel: 'noopener' }, '🆕 Check for update'))
       : section('📲 Download the app',
-        h('p.muted', 'Android pe APK download karo, ya browser se seedha install karo (Windows, Mac, Android, iPhone).'),
+        h('p.muted', 'Get the Android APK, or install straight from your browser (Windows, Mac, Android, iPhone).'),
         h('div.row.wrap',
           h('a.btn.primary', { href: M.LINKS.apk, rel: 'noopener' }, '🤖 Download Android APK'),
           h('button.btn.install-btn', { hidden: !installEvt, onclick: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $$('.install-btn').forEach((b) => (b.hidden = true)); } }, '💻 Install on this device'),
           h('a.btn', { href: M.LINKS.repo, target: '_blank', rel: 'noopener' }, '⭐ GitHub')),
-        h('p.muted', isIOS ? 'iPhone: Safari mein Share → “Add to Home Screen”.' : 'APK install karte waqt phone “Unknown apps” allow karne ko bolega — Chrome/Files ko allow kar dena.')),
+        h('p.muted', isIOS ? 'iPhone: in Safari tap Share → “Add to Home Screen”.' : 'While installing, Android asks to allow “Unknown apps” — allow it for Chrome or Files.')),
       section('🧹 Data',
         h('div.row.wrap',
           h('button.btn', { onclick: async () => { localStorage.removeItem('memezy:tpl'); M.templates.loaded = false; await M.loadTemplates(true); M.toast('Templates refreshed', '🧩'); } }, M.svg('refresh'), 'Refresh templates'),
           h('button.btn', { onclick: async () => { if (await M.confirm('Reset all settings to default?', { ok: 'Reset' })) { M.resetSettings(); buildNav(); renderView(); } } }, 'Reset settings'),
           h('button.btn.danger', { onclick: async () => { if (await M.confirm('Remove all favourites?', { ok: 'Remove', danger: true, emoji: '💔' })) { M.favs.length = 0; M.store.set('favs', []); M.toast('Favourites cleared', '🧹'); } } }, 'Clear favourites'))),
       section('ℹ️ About',
-        h('p', h('b', 'MEMEZY'), ' v1.0 — free & open source (MIT).'),
+        h('p', h('b', 'MEMEZY'), ' v1.1 — free & open source (MIT).'),
         h('p.muted', 'Live memes: public Reddit communities via meme-api.com. Templates: Imgflip & Memegen. All sound effects are synthesized in the app. NSFW-flagged posts are always filtered out.'),
         h('p.muted', 'Memes belong to their creators. MEMEZY only links to them; use “Source” to visit the original post.')));
   };
@@ -478,8 +548,55 @@
   /* ---------- top bar ---------- */
   let createToggle;
   function buildTop() {
-    const search = $('#search');
-    search.addEventListener('input', () => { state.q = search.value; onSearch(); });
+    const search = $('#search'), box = $('#searchBox'), panel = $('#searchPanel'), clear = $('#searchClear');
+    const TRENDING = {
+      home: ['Moye moye', 'Jethalal', 'Rasode mein kaun tha', 'Virat', 'Hera Pheri', 'Exam', 'Monday', 'Engineer'],
+      templates: ['Drake', 'Jethalal', 'Babu Bhaiya', 'Distracted', 'Two buttons', 'Hera Pheri', 'Bernie'],
+      sounds: ['Bruh', 'Air horn', 'Ba dum', 'Sad', 'Boom', 'Moye'],
+      stickers: ['Bhai', 'Moye moye', 'Happy', 'Kya', 'Sorry', 'Love'],
+      saved: ['Mine', 'Funny'],
+    };
+    const routeKey = () => (TRENDING[state.route] ? state.route : 'home');
+    const recent = () => M.store.get('recentQ', []);
+    const remember = (q) => { q = (q || '').trim(); if (q.length < 2) return; M.store.set('recentQ', [q, ...recent().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6)); };
+    const keep = (e) => e.preventDefault(); // tapping a suggestion must not blur the input first
+    const apply = () => {
+      if (!TRENDING[state.route]) { const v = search.value; M.go(state.lastBrowse || 'home'); search.value = v; }
+      state.q = search.value; clear.hidden = !search.value; onSearch();
+    };
+    const setQ = (q) => { search.value = q; apply(); remember(q); fillPanel(); };
+    const chip = (t, em) => h('button.s-chip', { type: 'button', onmousedown: keep, onclick: () => setQ(t) }, em && h('span.s-em', em), t);
+    const fillPanel = () => {
+      panel.textContent = '';
+      const r = recent();
+      if (r.length) panel.append(h('div.sp-head', h('span', '🕘 Recent'), h('button.s-link', { type: 'button', onmousedown: keep, onclick: () => { M.store.set('recentQ', []); fillPanel(); } }, 'Clear')), h('div.s-chips', r.map((t) => chip(t))));
+      panel.append(h('div.sp-head', h('span', '🔥 Trending searches')), h('div.s-chips', TRENDING[routeKey()].map((t) => chip(t))));
+      panel.append(h('div.sp-head', h('span', '🧭 Jump to')), h('div.s-chips',
+        [['home', '🔥', 'Memes'], ['templates', '🧩', 'Templates'], ['sounds', '🔊', 'Sounds'], ['stickers', '😂', 'Stickers'], ['create', '🎨', 'Create']]
+          .map(([r2, em, l]) => h('button.s-chip.ghost', { type: 'button', onmousedown: keep, onclick: () => { search.blur(); M.go(r2); } }, h('span.s-em', em), l))));
+    };
+    const place = () => {
+      const r = box.getBoundingClientRect(), vw = innerWidth;
+      const w = vw < 600 ? vw - 16 : Math.max(r.width, 360);
+      panel.style.width = w + 'px';
+      panel.style.left = Math.max(8, Math.min(vw < 600 ? 8 : r.left, vw - w - 8)) + 'px';
+      panel.style.top = r.bottom + 10 + 'px';
+    };
+    search.addEventListener('focus', () => { fillPanel(); place(); panel.hidden = false; box.classList.add('open'); requestAnimationFrame(() => panel.classList.add('in')); });
+    search.addEventListener('blur', () => { remember(search.value); panel.classList.remove('in'); box.classList.remove('open'); setTimeout(() => { if (document.activeElement !== search) panel.hidden = true; }, 220); });
+    search.addEventListener('input', apply);
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { remember(search.value); search.blur(); } if (e.key === 'Escape') search.blur(); });
+    clear.addEventListener('mousedown', keep);
+    clear.addEventListener('click', () => { search.value = ''; apply(); search.focus(); });
+    box.addEventListener('click', (e) => { if (e.target === box) search.focus(); });
+    window.addEventListener('resize', M.debounce(() => { if (!panel.hidden) place(); }, 80));
+    // gently rotating suggestions in the empty search box
+    let ti = 0;
+    setInterval(() => {
+      if (document.activeElement === search || search.value) return;
+      const list = TRENDING[routeKey()];
+      search.placeholder = `Try “${list[ti++ % list.length]}”`;
+    }, 2600);
     const tg = M.toggle(false, (on) => M.go(on ? 'create' : state.lastBrowse || 'home'));
     tg.classList.add('create-toggle');
     tg.title = 'Create mode';

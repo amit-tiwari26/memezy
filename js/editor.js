@@ -458,10 +458,11 @@
     topEls.sound = h('button.chip.sound-chip', { onclick: () => setTab('sound') });
     topEls.name = h('input.ed-name', { value: S.doc.name, maxlength: 40, onchange: (e) => { S.doc.name = e.target.value || 'My meme'; commit(); } });
     const top = h('div.ed-top.glass',
-      h('button.btn.sm', { onclick: startSheet }, M.svg('image'), h('span.hide-sm', 'New')),
+      h('button.icon-btn.ed-exit', { title: 'Close', 'aria-label': 'Close creator', onclick: () => M.exitCreate && M.exitCreate() }, M.svg('close')),
+      h('button.btn.sm.ed-new', { onclick: startSheet, title: 'New meme' }, M.svg('image'), h('span.hide-sm', 'New')),
       topEls.undo, topEls.redo, topEls.name, h('div.spacer'), topEls.sound,
       h('button.btn.sm', { onclick: saveCreation, title: 'Save to My Memes' }, '💾', h('span.hide-sm', 'Save')),
-      h('button.btn.primary.sm', { onclick: shareNow }, M.svg('share'), 'Share'));
+      h('button.btn.primary.sm.ed-share', { onclick: shareNow }, M.svg('share'), h('span.ed-share-t', 'Share')));
     propsEl = h('div.ed-props');
     panelEl = h('div.ed-tabbody');
     const tabs = M.segmented([
@@ -503,7 +504,9 @@
     if (!topEls.undo) return;
     topEls.undo.disabled = S.hist.length < 2; topEls.redo.disabled = !S.fut.length;
     const info = M.soundInfo(S.doc.sound);
-    topEls.sound.textContent = info ? `${info.emoji} ${info.name}` : '🔇 Add sound';
+    topEls.sound.textContent = '';
+    topEls.sound.append(h('span.sc-e', info ? info.emoji : '🔇'), h('span.sc-t', info ? info.name : 'Add sound'));
+    topEls.sound.title = info ? info.name : 'Add sound';
     topEls.sound.classList.toggle('active', !!info);
   }
   function setTab(t, fromSeg) { S.tab = t; if (!fromSeg) S.tabsEl.set(t); if (t !== 'draw' && S.tool === 'draw') { S.tool = 'move'; S.stage.classList.remove('drawing'); } buildPanel(); }
